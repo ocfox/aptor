@@ -1,4 +1,4 @@
-import defaultTemplate from './template.json';
+import defaultTemplate from '../template.json';
 import { normalizeNodes } from './normalize';
 import { parseURI } from './parser';
 import { CustomNodeInput } from './types';

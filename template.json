@@ -5,6 +5,7 @@
     "timestamp": true
   },
   "dns": {
+    "optimistic": true,
     "servers": [
       {
         "type": "fakeip",
@@ -20,8 +21,13 @@
       },
       {
         "type": "https",
-        "tag": "domestic",
+        "tag": "domestic-ali",
         "server": "223.5.5.5"
+      },
+      {
+        "type": "https",
+        "tag": "domestic-dnspod",
+        "server": "1.12.12.12"
       }
     ],
     "rules": [
@@ -30,18 +36,40 @@
           "steamcontent.com",
           "steamserver.net"
         ],
-        "action": "route",
-        "server": "domestic"
-      },
-      {
         "rule_set": [
           "geosite-cn",
           "geosite-private",
           "geosite-category-games-cn",
           "geosite-category-game-platforms-download"
         ],
-        "action": "route",
-        "server": "domestic"
+        "action": "evaluate",
+        "server": "domestic-ali",
+        "tag": "ali"
+      },
+      {
+        "domain_suffix": [
+          "steamcontent.com",
+          "steamserver.net"
+        ],
+        "rule_set": [
+          "geosite-cn",
+          "geosite-private",
+          "geosite-category-games-cn",
+          "geosite-category-game-platforms-download"
+        ],
+        "action": "evaluate",
+        "server": "domestic-dnspod",
+        "tag": "dnspod"
+      },
+      {
+        "match_response": "ali",
+        "action": "respond",
+        "race": true
+      },
+      {
+        "match_response": "dnspod",
+        "action": "respond",
+        "race": true
       },
       {
         "query_type": [
@@ -88,7 +116,7 @@
     }
   ],
   "route": {
-    "default_domain_resolver": "domestic",
+    "default_domain_resolver": "domestic-ali",
     "default_http_client": "proxy-client",
     "rule_set": [
       {
