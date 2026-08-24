@@ -173,6 +173,8 @@ export default {
         mode: targetMode,
         customNodes: profile.custom_nodes || [],
         subNodes,
+        rules: profile.rules,
+        rule_set: profile.rule_set || profile.rule_sets,
       });
 
       return new Response(JSON.stringify(output, null, 2), {

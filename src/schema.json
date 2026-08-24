@@ -146,6 +146,27 @@
                 }
               ]
             }
+          },
+          "rule_set": {
+            "type": "array",
+            "description": "Custom sing-box rule_set objects injected into route.rule_set",
+            "items": {
+              "type": "object"
+            }
+          },
+          "rule_sets": {
+            "type": "array",
+            "description": "Alias for rule_set",
+            "items": {
+              "type": "object"
+            }
+          },
+          "rules": {
+            "type": "array",
+            "description": "Custom sing-box route rules injected into route.rules",
+            "items": {
+              "type": "object"
+            }
           }
         }
       }

@@ -8,6 +8,9 @@ export interface AssembleOptions {
   mode?: string;
   customNodes?: CustomNodeInput[];
   subNodes?: Record<string, any>[];
+  rules?: Record<string, any>[];
+  rule_set?: Record<string, any>[];
+  ruleSet?: Record<string, any>[];
 }
 
 export function normalizeCustomNodes(customNodes: CustomNodeInput[]): Record<string, any>[] {
@@ -50,6 +53,9 @@ export function assemble({
   mode = 'tun',
   customNodes = [],
   subNodes = [],
+  rules = [],
+  rule_set,
+  ruleSet,
 }: AssembleOptions): Record<string, any> {
   const config = JSON.parse(JSON.stringify(template));
   const isTproxy = (mode || '').toLowerCase() === 'tproxy';
@@ -143,11 +149,16 @@ export function assemble({
   }
 
   // Resolve Proxy tags & default
-  const baseProxyTags = groupTags['Proxy']?.length ? groupTags['Proxy'] : (customGroupNames.length === 0 ? allTags : []);
+  const hasExplicitProxyGroup = !!groupTags['Proxy']?.length;
+  const baseProxyTags = hasExplicitProxyGroup ? groupTags['Proxy'] : (customGroupNames.length === 0 ? allTags : []);
   const proxyOutboundsSet = new Set<string>();
-  for (const cg of customGroupNames) {
-    proxyOutboundsSet.add(cg);
+
+  if (!hasExplicitProxyGroup) {
+    for (const cg of customGroupNames) {
+      proxyOutboundsSet.add(cg);
+    }
   }
+
   for (const t of baseProxyTags) {
     proxyOutboundsSet.add(t);
   }
@@ -222,6 +233,33 @@ export function assemble({
     },
     ...allNodes,
   ];
+
+  // 4. Inject Profile-level Rule Sets & Rules
+  const extraRuleSets = ruleSet || rule_set || [];
+  if (Array.isArray(extraRuleSets) && extraRuleSets.length > 0) {
+    if (!config.route) config.route = {};
+    if (!config.route.rule_set) config.route.rule_set = [];
+    config.route.rule_set.unshift(...extraRuleSets);
+  }
+
+  if (Array.isArray(rules) && rules.length > 0) {
+    if (!config.route) config.route = {};
+    if (!config.route.rules) config.route.rules = [];
+
+    // Find insertion index after top-level protocol/infrastructure rules (sniff, hijack-dns, udp 443 reject)
+    let insertIdx = 0;
+    for (let i = 0; i < config.route.rules.length; i++) {
+      const r = config.route.rules[i];
+      if (
+        r.action === 'sniff' ||
+        r.action === 'hijack-dns' ||
+        (r.network === 'udp' && r.port === 443 && r.action === 'reject')
+      ) {
+        insertIdx = i + 1;
+      }
+    }
+    config.route.rules.splice(insertIdx, 0, ...rules);
+  }
 
   return config;
 }

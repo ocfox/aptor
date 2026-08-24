@@ -28,6 +28,23 @@
         },
         "vmess://eyJ2IjoiMiIsInBzIjoibXktdm1lc3MiLCJhZGQiOiIxLjIuMy41IiwicG9ydCI6ODA4MCwiaWQiOiIwMDAwMDAwMC0wMDAwLTAwMDAtMDAwMC0wMDAwMDAwMDAwMDAiLCJhaWQiOjAsInNjeSI6ImF1dG8iLCJuZXQiOiJ3cyIsInR5cGUiOiJub25lIiwiaG9zdCI6ImV4YW1wbGUuY29tIiwicGF0aCI6Ii93cyJ9",
         "hysteria2://YOUR_HY2_PASSWORD@1.2.3.6:443?sni=example.com&mport=20000-50000#my-hy2"
+      ],
+      "rule_set": [
+        {
+          "tag": "geosite-telegram",
+          "type": "remote",
+          "format": "binary",
+          "url": "https://raw.githubusercontent.com/SagerNet/sing-geosite/rule-set/geosite-telegram.srs"
+        }
+      ],
+      "rules": [
+        {
+          "rule_set": [
+            "geosite-telegram"
+          ],
+          "action": "route",
+          "outbound": "Proxy"
+        }
       ]
     },
     "sub-only": {

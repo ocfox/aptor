@@ -42,6 +42,9 @@ export interface Profile {
   template?: Record<string, any>;
   inbound_mode?: 'tun' | 'tproxy' | string;
   relay?: RelayConfig;
+  rules?: Record<string, any>[];
+  rule_set?: Record<string, any>[];
+  rule_sets?: Record<string, any>[];
 }
 
 export interface AppConfig {
