@@ -143,7 +143,7 @@ export function assemble({
     customSelectors.push({
       type: 'selector',
       tag: g,
-      outbounds: tags,
+      outbounds: Array.from(new Set([...tags, 'direct'])),
       default: tags[0],
     });
   }
