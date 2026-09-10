@@ -32,30 +32,44 @@
     ],
     "rules": [
       {
-        "domain_suffix": [
-          "steamcontent.com",
-          "steamserver.net"
-        ],
-        "rule_set": [
-          "geosite-cn",
-          "geosite-private",
-          "geosite-category-games-cn",
-          "geosite-category-game-platforms-download"
+        "type": "logical",
+        "mode": "or",
+        "rules": [
+          {
+            "domain_suffix": [
+              "steamcontent.com"
+            ]
+          },
+          {
+            "rule_set": [
+              "geosite-cn",
+              "geosite-private",
+              "geosite-category-games-cn",
+              "geosite-category-game-platforms-download"
+            ]
+          }
         ],
         "action": "evaluate",
         "server": "domestic-ali",
         "tag": "ali"
       },
       {
-        "domain_suffix": [
-          "steamcontent.com",
-          "steamserver.net"
-        ],
-        "rule_set": [
-          "geosite-cn",
-          "geosite-private",
-          "geosite-category-games-cn",
-          "geosite-category-game-platforms-download"
+        "type": "logical",
+        "mode": "or",
+        "rules": [
+          {
+            "domain_suffix": [
+              "steamcontent.com"
+            ]
+          },
+          {
+            "rule_set": [
+              "geosite-cn",
+              "geosite-private",
+              "geosite-category-games-cn",
+              "geosite-category-game-platforms-download"
+            ]
+          }
         ],
         "action": "evaluate",
         "server": "domestic-dnspod",
@@ -204,9 +218,22 @@
         "outbound": "Others"
       },
       {
+        "domain_keyword": [
+          "steamcloud"
+        ],
+        "action": "route",
+        "outbound": "Proxy"
+      },
+      {
         "domain_suffix": [
-          "steamcontent.com",
           "steamserver.net"
+        ],
+        "action": "route",
+        "outbound": "Proxy"
+      },
+      {
+        "domain_suffix": [
+          "steamcontent.com"
         ],
         "action": "route",
         "outbound": "CN"
