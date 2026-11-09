@@ -37,7 +37,8 @@
         "rules": [
           {
             "domain_suffix": [
-              "steamcontent.com"
+              "steamcontent.com",
+              "steamserver.net"
             ]
           },
           {
@@ -59,7 +60,8 @@
         "rules": [
           {
             "domain_suffix": [
-              "steamcontent.com"
+              "steamcontent.com",
+              "steamserver.net"
             ]
           },
           {
@@ -226,14 +228,8 @@
       },
       {
         "domain_suffix": [
+          "steamcontent.com",
           "steamserver.net"
-        ],
-        "action": "route",
-        "outbound": "Proxy"
-      },
-      {
-        "domain_suffix": [
-          "steamcontent.com"
         ],
         "action": "route",
         "outbound": "CN"
