@@ -1,6 +1,14 @@
 import { SubscriptionInput, RelayConfig } from './types';
 import { normalizeSubscription } from './fetcher';
-import { decodeBase64Flexible } from './parser';
+import { fetchWithRelayFallback } from './http';
+import { decodeBase64Flexible, safeDecodeURIComponent } from './parser';
+
+export interface UserInfoFields {
+  upload: number;
+  download: number;
+  total: number;
+  expire?: number;
+}
 
 export interface SubscriptionUsage {
   name?: string;
@@ -37,39 +45,19 @@ export interface ProfileUsageResult {
 }
 
 export function formatBytes(bytes: number): string {
-  if (bytes <= 0) return '0 B';
+  if (!Number.isFinite(bytes) || bytes <= 0) return '0 B';
   const units = ['B', 'KB', 'MB', 'GB', 'TB', 'PB'];
   const i = Math.min(Math.floor(Math.log(bytes) / Math.log(1024)), units.length - 1);
   const val = (bytes / Math.pow(1024, i)).toFixed(2);
   return `${val} ${units[i]}`;
 }
 
-function stringWidth(str: string): number {
-  let width = 0;
-  for (let i = 0; i < str.length; i++) {
-    const code = str.charCodeAt(i);
-    if (
-      (code >= 0x1100 && code <= 0x115f) ||
-      (code >= 0x2e80 && code <= 0xa4cf) ||
-      (code >= 0xac00 && code <= 0xd7a3) ||
-      (code >= 0xf900 && code <= 0xfaff) ||
-      (code >= 0xfe10 && code <= 0xfe19) ||
-      (code >= 0xfe30 && code <= 0xfe6f) ||
-      (code >= 0xff00 && code <= 0xff60) ||
-      (code >= 0xffe0 && code <= 0xffe6)
-    ) {
-      width += 2;
-    } else {
-      width += 1;
-    }
+function getDisplayHost(rawUrl: string): string {
+  try {
+    return new URL(rawUrl).hostname;
+  } catch {
+    return rawUrl;
   }
-  return width;
-}
-
-function padEndDisplay(str: string, targetWidth: number): string {
-  const currentWidth = stringWidth(str);
-  if (currentWidth >= targetWidth) return str;
-  return str + ' '.repeat(targetWidth - currentWidth);
 }
 
 export function formatUsageText(result: ProfileUsageResult): string {
@@ -77,7 +65,13 @@ export function formatUsageText(result: ProfileUsageResult): string {
   const blocks: string[] = [];
 
   for (const sub of result.subscriptions) {
-    const name = sub.name || new URL(sub.url).hostname;
+    const name = sub.name || getDisplayHost(sub.url);
+
+    if (sub.error) {
+      blocks.push(`[${name}]\n  Error:   ${sub.error}`);
+      continue;
+    }
+
     if (!sub.has_info) {
       blocks.push(`[${name}]\n  Usage:   Unlimited\n  Expire:  no expiry`);
       continue;
@@ -105,24 +99,70 @@ export function formatUsageText(result: ProfileUsageResult): string {
     blocks.push(`[TOTAL]\n  Usage:   ${totalUsage}\n  Remain:  ${result.summary.total_remaining_formatted}`);
   }
 
-  return blocks.join('\n\n') + '\n';
+  return blocks.length > 0 ? `${blocks.join('\n\n')}\n` : 'No subscriptions configured.\n';
+}
+
+function parseNonNegInt(raw: string | undefined): number {
+  if (!raw) return 0;
+  const num = Number(raw);
+  return Number.isFinite(num) && num > 0 ? Math.floor(num) : 0;
+}
+
+export function parseUserInfoFields(header: string): UserInfoFields {
+  const map: Record<string, string> = {};
+  for (const part of header.split(';')) {
+    const eqIdx = part.indexOf('=');
+    if (eqIdx === -1) continue;
+    const k = part.slice(0, eqIdx).trim().toLowerCase();
+    const v = part.slice(eqIdx + 1).trim();
+    if (k && v) map[k] = v;
+  }
+
+  const upload = parseNonNegInt(map.upload);
+  const download = parseNonNegInt(map.download);
+  const total = parseNonNegInt(map.total);
+  const expire = map.expire ? parseNonNegInt(map.expire) : undefined;
+
+  return { upload, download, total, expire };
+}
+
+export function formatUserInfoHeader(fields: UserInfoFields): string {
+  const parts = [
+    `upload=${Math.max(0, Math.floor(fields.upload))}`,
+    `download=${Math.max(0, Math.floor(fields.download))}`,
+    `total=${Math.max(0, Math.floor(fields.total))}`,
+  ];
+  if (fields.expire && fields.expire > 0) {
+    parts.push(`expire=${Math.floor(fields.expire)}`);
+  }
+  return parts.join('; ');
+}
+
+export function aggregateUserInfoHeaders(headers: string[]): string | undefined {
+  if (headers.length === 0) return undefined;
+
+  let upload = 0;
+  let download = 0;
+  let total = 0;
+  let minExpire: number | undefined;
+
+  for (const h of headers) {
+    const parsed = parseUserInfoFields(h);
+    upload += parsed.upload;
+    download += parsed.download;
+    total += parsed.total;
+    if (parsed.expire && parsed.expire > 0) {
+      minExpire = minExpire === undefined ? parsed.expire : Math.min(minExpire, parsed.expire);
+    }
+  }
+
+  return formatUserInfoHeader({ upload, download, total, expire: minExpire });
 }
 
 function parseUserInfoHeader(header: string, url: string, name?: string): SubscriptionUsage {
-  const map: Record<string, string> = {};
-  header.split(';').forEach(part => {
-    const [k, v] = part.trim().split('=');
-    if (k && v) {
-      map[k.toLowerCase()] = v;
-    }
-  });
-
-  const upload = parseInt(map.upload || '0', 10) || 0;
-  const download = parseInt(map.download || '0', 10) || 0;
-  const total = parseInt(map.total || '0', 10) || 0;
+  const { upload, download, total, expire } = parseUserInfoFields(header);
   const used = upload + download;
   const remaining = Math.max(0, total - used);
-  const expire = map.expire ? parseInt(map.expire, 10) : undefined;
 
   let expire_time: string | undefined;
   if (expire && expire > 0) {
@@ -149,7 +189,7 @@ function parseUserInfoHeader(header: string, url: string, name?: string): Subscr
   };
 }
 
-function extractNameFromHeaders(headers: Headers): string | undefined {
+export function extractNameFromHeaders(headers: Headers): string | undefined {
   const profileTitle = headers.get('profile-title');
   if (profileTitle) {
     if (profileTitle.startsWith('base64:')) {
@@ -161,13 +201,13 @@ function extractNameFromHeaders(headers: Headers): string | undefined {
 
   const disposition = headers.get('content-disposition');
   if (disposition) {
-    const match = disposition.match(/filename=["']?([^"';]+)["']?/i);
-    if (match && match[1]) {
-      try {
-        return decodeURIComponent(match[1].trim());
-      } catch {
-        return match[1].trim();
-      }
+    const extMatch = disposition.match(/filename\*\s*=\s*(?:utf-8|UTF-8)?''([^;\s]+)/i);
+    if (extMatch?.[1]) {
+      return safeDecodeURIComponent(extMatch[1].replace(/^["']|["']$/g, '').trim());
+    }
+    const match = disposition.match(/filename\s*=\s*["']?([^"';]+)["']?/i);
+    if (match?.[1]) {
+      return safeDecodeURIComponent(match[1].trim());
     }
   }
 
@@ -179,68 +219,13 @@ export async function fetchSingleUsage(
   relay?: RelayConfig
 ): Promise<SubscriptionUsage> {
   const subUrl = sub.url;
-  let res: Response | null = null;
-  let directError: string | null = null;
-
-  // 1. Direct fetch
-  try {
-    res = await fetch(subUrl, {
-      headers: { 'User-Agent': 'sing-box' },
-      cf: { cacheTtl: 300 },
-    });
-    if (!res.ok) {
-      directError = `HTTP ${res.status}`;
-      res = null;
-    }
-  } catch (e: any) {
-    directError = e.message;
-    res = null;
-  }
-
-  // 2. Relay fetch fallback
-  if (!res && relay?.url) {
-    try {
-      const target = new URL(subUrl);
-      const relayReq = new URL(relay.url);
-      relayReq.pathname = target.pathname;
-      relayReq.search = target.search;
-
-      const headers: Record<string, string> = {
-        'User-Agent': 'sing-box',
-        'X-Target-Host': target.host,
-      };
-      if (relay.token) {
-        headers['Authorization'] = `Bearer ${relay.token}`;
-      }
-
-      res = await fetch(relayReq.toString(), {
-        headers,
-        cf: { cacheTtl: 300 },
-      });
-    } catch (e: any) {
-      return {
-        name: sub.name || sub.tag_prefix?.replace(/[-_]$/, ''),
-        url: subUrl,
-        upload: 0,
-        download: 0,
-        used: 0,
-        total: 0,
-        remaining: 0,
-        upload_formatted: '0 B',
-        download_formatted: '0 B',
-        used_formatted: '0 B',
-        total_formatted: '0 B',
-        remaining_formatted: '0 B',
-        usage_percent: '0%',
-        has_info: false,
-        error: `Fetch failed: Direct (${directError}), Relay (${e.message})`,
-      };
-    }
-  }
-
   const fallbackName = sub.name || sub.tag_prefix?.replace(/[-_]$/, '');
 
-  if (!res || !res.ok) {
+  let res: Response;
+  try {
+    const result = await fetchWithRelayFallback(subUrl, relay);
+    res = result.response;
+  } catch (err: any) {
     return {
       name: fallbackName,
       url: subUrl,
@@ -256,12 +241,13 @@ export async function fetchSingleUsage(
       remaining_formatted: '0 B',
       usage_percent: '0%',
       has_info: false,
-      error: directError || `HTTP ${res?.status || 500}`,
+      error: err?.message || String(err),
     };
   }
 
   const name = sub.name || extractNameFromHeaders(res.headers) || fallbackName;
   const userInfoHeader = res.headers.get('subscription-userinfo');
+  await res.body?.cancel().catch(() => {});
 
   if (userInfoHeader) {
     return parseUserInfoHeader(userInfoHeader, subUrl, name);
@@ -290,7 +276,7 @@ export async function fetchProfileUsage(
   subscriptions: SubscriptionInput[],
   relay?: RelayConfig
 ): Promise<ProfileUsageResult> {
-  const normalized = subscriptions.map(normalizeSubscription);
+  const normalized = subscriptions.map(s => normalizeSubscription(s));
   const results = await Promise.all(normalized.map(s => fetchSingleUsage(s, relay)));
 
   let totalUsed = 0;

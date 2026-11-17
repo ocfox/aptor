@@ -1,9 +1,24 @@
 import { SubscriptionInput, NormalizedSubscription, RelayConfig } from './types';
+import { fetchWithRelayFallback, sanitizeUrl } from './http';
 import { parseSubscriptionContent } from './parser';
 
-export function normalizeSubscription(sub: SubscriptionInput): NormalizedSubscription {
+export interface SubscriptionFetchResult {
+  nodes: Record<string, any>[];
+  userInfoHeader?: string;
+}
+
+export interface SubscriptionsFetchResult {
+  nodes: Record<string, any>[];
+  userInfoHeaders: string[];
+  warnings: string[];
+}
+
+export function normalizeSubscription(
+  sub: SubscriptionInput,
+  defaultRename = true
+): NormalizedSubscription {
   if (typeof sub === 'string') {
-    return { url: sub, groups: ['Proxy'] };
+    return { url: sub, groups: ['Proxy'], rename: defaultRename };
   }
   const toArray = (v?: string | string[]) => {
     if (!v) return undefined;
@@ -11,77 +26,34 @@ export function normalizeSubscription(sub: SubscriptionInput): NormalizedSubscri
   };
 
   return {
+    name: sub.name,
     url: sub.url,
     tag_prefix: sub.tag_prefix,
     groups: sub.groups && sub.groups.length > 0 ? sub.groups : ['Proxy'],
     exclude: toArray(sub.exclude),
     include: toArray(sub.include),
+    rename: sub.rename ?? defaultRename,
   };
 }
 
-async function doFetch(url: string, headers: Record<string, string>): Promise<string> {
-  const res = await fetch(url, {
-    headers,
-    cf: {
-      cacheTtl: 600,
-      cacheEverything: true,
-    },
-  });
-
-  if (!res.ok) {
-    throw new Error(`HTTP ${res.status} ${res.statusText}`);
-  }
-
-  return res.text();
-}
-
-export async function fetchSubscription(
+export async function fetchSubscriptionWithMeta(
   sub: NormalizedSubscription,
   relay?: RelayConfig
-): Promise<Record<string, any>[]> {
-  let text = '';
-  let directError: Error | null = null;
+): Promise<SubscriptionFetchResult> {
+  const { response } = await fetchWithRelayFallback(sub.url, relay, {
+    directCacheTtl: 600,
+  });
 
-  // 1. Attempt direct fetch first from Cloudflare edge
-  try {
-    text = await doFetch(sub.url, { 'User-Agent': 'sing-box' });
-  } catch (err: any) {
-    directError = err;
-  }
-
-  // 2. If direct fetch fails and relay is configured, fallback to relay
-  if (!text && relay?.url) {
-    try {
-      const target = new URL(sub.url);
-      const relayReq = new URL(relay.url);
-      relayReq.pathname = target.pathname;
-      relayReq.search = target.search;
-
-      const headers: Record<string, string> = {
-        'User-Agent': 'sing-box',
-        'X-Target-Host': target.host,
-      };
-      if (relay.token) {
-        headers['Authorization'] = `Bearer ${relay.token}`;
-      }
-
-      text = await doFetch(relayReq.toString(), headers);
-    } catch (relayErr: any) {
-      throw new Error(`Failed to fetch ${sub.url} (Direct: ${directError?.message}, Relay: ${relayErr.message})`);
-    }
-  } else if (!text && directError) {
-    throw directError;
-  }
-
+  const userInfoHeader = response.headers.get('subscription-userinfo') || undefined;
+  const text = await response.text();
   let rawNodes = parseSubscriptionContent(text);
 
-  // Apply subscription-level exclude / include filters
   if (sub.exclude && sub.exclude.length > 0) {
     rawNodes = rawNodes.filter(node => {
       const tag = String(node.tag || '');
       const server = String(node.server || '');
-      const text = `${tag} ${server}`.toLowerCase();
-      return !sub.exclude!.some(kw => text.includes(kw.toLowerCase()));
+      const hay = `${tag} ${server}`.toLowerCase();
+      return !sub.exclude!.some(kw => hay.includes(kw.toLowerCase()));
     });
   }
 
@@ -89,43 +61,72 @@ export async function fetchSubscription(
     rawNodes = rawNodes.filter(node => {
       const tag = String(node.tag || '');
       const server = String(node.server || '');
-      const text = `${tag} ${server}`.toLowerCase();
-      return sub.include!.some(kw => text.includes(kw.toLowerCase()));
+      const hay = `${tag} ${server}`.toLowerCase();
+      return sub.include!.some(kw => hay.includes(kw.toLowerCase()));
     });
   }
 
-  return rawNodes.map(node => {
-    return {
-      ...node,
-      ...(sub.tag_prefix && { _tag_prefix: sub.tag_prefix }),
-      _groups: sub.groups,
-    };
-  });
+  const nodes = rawNodes.map(node => ({
+    ...node,
+    ...(sub.tag_prefix && { _tag_prefix: sub.tag_prefix }),
+    ...(sub.rename === false && { _rename: false }),
+    _groups: sub.groups,
+  }));
+
+  return { nodes, userInfoHeader };
 }
 
-export async function fetchSubscriptions(
-  subscriptions: SubscriptionInput[],
+export async function fetchSubscription(
+  sub: NormalizedSubscription,
   relay?: RelayConfig
 ): Promise<Record<string, any>[]> {
-  const normalized = subscriptions.map(normalizeSubscription);
+  const result = await fetchSubscriptionWithMeta(sub, relay);
+  return result.nodes;
+}
+
+export async function fetchSubscriptionsWithMeta(
+  subscriptions: SubscriptionInput[],
+  relay?: RelayConfig,
+  defaultRename = true
+): Promise<SubscriptionsFetchResult> {
+  const normalized = subscriptions.map(s => normalizeSubscription(s, defaultRename));
   const results = await Promise.allSettled(
-    normalized.map(sub => fetchSubscription(sub, relay))
+    normalized.map(sub => fetchSubscriptionWithMeta(sub, relay))
   );
 
   const allNodes: Record<string, any>[] = [];
+  const userInfoHeaders: string[] = [];
+  const warnings: string[] = [];
   let lastError: Error | null = null;
 
-  for (const result of results) {
+  results.forEach((result, idx) => {
     if (result.status === 'fulfilled') {
-      allNodes.push(...result.value);
+      allNodes.push(...result.value.nodes);
+      if (result.value.userInfoHeader) {
+        userInfoHeaders.push(result.value.userInfoHeader);
+      }
     } else {
-      lastError = result.reason instanceof Error ? result.reason : new Error(String(result.reason));
+      const err = result.reason instanceof Error ? result.reason : new Error(String(result.reason));
+      lastError = err;
+      const label = normalized[idx].name || sanitizeUrl(normalized[idx].url);
+      const msg = `${label}: ${err.message}`;
+      warnings.push(msg);
+      console.warn('[aptor] subscription fetch warning:', msg);
     }
-  }
+  });
 
   if (allNodes.length === 0 && lastError) {
     throw lastError;
   }
 
-  return allNodes;
+  return { nodes: allNodes, userInfoHeaders, warnings };
+}
+
+export async function fetchSubscriptions(
+  subscriptions: SubscriptionInput[],
+  relay?: RelayConfig,
+  defaultRename = true
+): Promise<Record<string, any>[]> {
+  const result = await fetchSubscriptionsWithMeta(subscriptions, relay, defaultRename);
+  return result.nodes;
 }

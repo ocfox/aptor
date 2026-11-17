@@ -23,6 +23,10 @@
       },
       "required": ["url"]
     },
+    "template": {
+      "type": "object",
+      "description": "Default base sing-box configuration template shared across profiles"
+    },
     "profiles": {
       "type": "object",
       "description": "Map of subscription profiles keyed by profile name",
@@ -47,6 +51,43 @@
             "default": "tun",
             "description": "Inbound proxy mode"
           },
+          "default_outbound": {
+            "type": "string",
+            "description": "Default outbound tag selected in Proxy (and AI if custom group) selector"
+          },
+          "rename": {
+            "type": "boolean",
+            "default": true,
+            "description": "Whether to normalize subscription node tags into standardized region-protocol-index format"
+          },
+          "urltest": {
+            "oneOf": [
+              { "type": "boolean" },
+              {
+                "type": "object",
+                "properties": {
+                  "tag": { "type": "string", "default": "auto" },
+                  "url": { "type": "string" },
+                  "interval": { "type": "string" },
+                  "tolerance": { "type": "number" }
+                }
+              }
+            ],
+            "description": "Generate an automatic urltest outbound group from all nodes"
+          },
+          "relay": {
+            "type": "object",
+            "description": "Profile-specific relay proxy override",
+            "properties": {
+              "url": { "type": "string" },
+              "token": { "type": "string" }
+            },
+            "required": ["url"]
+          },
+          "template": {
+            "type": "object",
+            "description": "Profile-specific base sing-box configuration template"
+          },
           "subscriptions": {
             "type": "array",
             "description": "List of subscription URLs or subscription objects",
@@ -59,6 +100,10 @@
                 {
                   "type": "object",
                   "properties": {
+                    "name": {
+                      "type": "string",
+                      "description": "Display name of the subscription (shown in /usage)"
+                    },
                     "url": {
                       "type": "string",
                       "description": "Subscription URL"
@@ -87,6 +132,11 @@
                         { "type": "array", "items": { "type": "string" } }
                       ],
                       "description": "Keywords or patterns to include only matching node tags"
+                    },
+                    "rename": {
+                      "type": "boolean",
+                      "default": true,
+                      "description": "Override profile rename setting for this subscription"
                     }
                   },
                   "required": ["url"]
@@ -101,7 +151,7 @@
               "oneOf": [
                 {
                   "type": "string",
-                  "description": "Node URI (vless://, vmess://, trojan://, ss://, hy2://)"
+                  "description": "Node URI (vless://, vmess://, trojan://, ss://, hy2://, tuic://, anytls://)"
                 },
                 {
                   "type": "object",
@@ -145,6 +195,13 @@
                   "required": ["type", "tag"]
                 }
               ]
+            }
+          },
+          "nodes": {
+            "type": "array",
+            "description": "Alias for custom_nodes",
+            "items": {
+              "type": ["string", "object"]
             }
           },
           "rule_set": {
