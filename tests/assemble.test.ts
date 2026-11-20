@@ -133,4 +133,59 @@ describe('assemble', () => {
     expect(chest.outbounds).toEqual(['landing-node', 'direct']);
     expect(transit.outbounds).toEqual(['hk-trojan-01', 'direct']);
   });
+
+  it('orders domestic, WeChat, QUIC, SSH, AI, and DNS probe rules cleanly in default template', () => {
+    const cfg = assemble({
+      rules: [{ domain: ['custom.dev'], action: 'route', outbound: 'Proxy' }],
+    });
+
+    const routeRules: Record<string, any>[] = cfg.route.rules;
+    const customIdx = routeRules.findIndex(r => r.domain?.includes('custom.dev'));
+    const privateIdx = routeRules.findIndex(r => r.ip_is_private === true);
+    const appIdx = routeRules.findIndex(
+      r =>
+        r.type === 'logical' &&
+        r.rules?.some((sub: any) => sub.process_name?.includes('WeChat.exe')) &&
+        r.rules?.some((sub: any) => sub.package_name?.includes('com.tencent.mm'))
+    );
+    const aiIdx = routeRules.findIndex(r => r.outbound === 'AI');
+    const cnDomainIdx = routeRules.findIndex(
+      r => r.outbound === 'CN' && r.domain_suffix?.includes('weixin.qq.com')
+    );
+    const cnRuleSetIdx = routeRules.findIndex(
+      r => r.outbound === 'CN' && r.rule_set?.includes('geosite-tencent')
+    );
+    const geoipCnIdx = routeRules.findIndex(
+      r => r.outbound === 'CN' && r.rule_set?.includes('geoip-cn')
+    );
+    const udp443RejectIdx = routeRules.findIndex(
+      r => r.port === 443 && r.network === 'udp' && r.action === 'reject'
+    );
+    const sshIdx = routeRules.findIndex(r => r.port === 22 && r.outbound === 'Proxy');
+    const nonCnIdx = routeRules.findIndex(
+      r => r.outbound === 'Others' && r.rule_set?.includes('geosite-geolocation-!cn')
+    );
+
+    expect(customIdx).toBe(2);
+    expect(privateIdx).toBeGreaterThan(customIdx);
+    expect(appIdx).toBeGreaterThan(privateIdx);
+    expect(aiIdx).toBeGreaterThan(appIdx);
+    expect(routeRules[aiIdx].rule_set).toContain('geosite-deepseek');
+    expect(cnDomainIdx).toBeGreaterThan(aiIdx);
+    expect(cnRuleSetIdx).toBeGreaterThan(cnDomainIdx);
+    expect(geoipCnIdx).toBeGreaterThan(cnRuleSetIdx);
+    expect(udp443RejectIdx).toBeGreaterThan(geoipCnIdx);
+    expect(sshIdx).toBeGreaterThan(udp443RejectIdx);
+    expect(nonCnIdx).toBeGreaterThan(sshIdx);
+
+    const dnsRules: Record<string, any>[] = cfg.dns.rules;
+    const probeIdx = dnsRules.findIndex(
+      r => r.match_response === 'probe-ali' && r.rule_set?.includes('geoip-cn') && r.action === 'respond'
+    );
+    const fallbackFakeipIdx = dnsRules.findIndex(
+      r => Array.isArray(r.query_type) && r.server === 'fakeip' && r.action === 'route'
+    );
+    expect(probeIdx).toBeGreaterThan(-1);
+    expect(fallbackFakeipIdx).toBeGreaterThan(probeIdx);
+  });
 });

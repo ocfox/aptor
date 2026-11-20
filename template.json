@@ -32,19 +32,85 @@
     ],
     "rules": [
       {
+        "query_type": [
+          "HTTPS"
+        ],
+        "action": "reject"
+      },
+      {
+        "type": "logical",
+        "mode": "and",
+        "rules": [
+          {
+            "query_type": [
+              "A",
+              "AAAA"
+            ]
+          },
+          {
+            "type": "logical",
+            "mode": "or",
+            "rules": [
+              {
+                "domain_keyword": [
+                  "steamcloud"
+                ]
+              },
+              {
+                "rule_set": [
+                  "geosite-spotify",
+                  "geosite-openai",
+                  "geosite-anthropic",
+                  "geosite-google-gemini",
+                  "geosite-perplexity",
+                  "geosite-deepseek",
+                  "geosite-xai",
+                  "geosite-category-ai-!cn"
+                ]
+              }
+            ]
+          }
+        ],
+        "action": "route",
+        "server": "fakeip"
+      },
+      {
         "type": "logical",
         "mode": "or",
         "rules": [
           {
             "domain_suffix": [
               "steamcontent.com",
-              "steamserver.net"
+              "steamserver.net",
+              "push.apple.com",
+              "weixin.qq.com",
+              "wx.qq.com",
+              "wechat.com",
+              "servicewechat.com",
+              "wechatpay.cn",
+              "tenpay.com",
+              "qpic.cn",
+              "qlogo.cn",
+              "weixinbridge.com",
+              "wxs.qq.com",
+              "wechatapp.com"
             ]
           },
           {
             "rule_set": [
-              "geosite-cn",
               "geosite-private",
+              "geosite-cn",
+              "geosite-tencent",
+              "geosite-alibaba",
+              "geosite-bytedance",
+              "geosite-bilibili",
+              "geosite-netease",
+              "geosite-baidu",
+              "geosite-apple@cn",
+              "geosite-icloud@cn",
+              "geosite-microsoft@cn",
+              "geosite-google@cn",
+              "geosite-steam@cn",
               "geosite-category-games-cn",
               "geosite-category-game-platforms-download"
             ]
@@ -61,13 +127,36 @@
           {
             "domain_suffix": [
               "steamcontent.com",
-              "steamserver.net"
+              "steamserver.net",
+              "push.apple.com",
+              "weixin.qq.com",
+              "wx.qq.com",
+              "wechat.com",
+              "servicewechat.com",
+              "wechatpay.cn",
+              "tenpay.com",
+              "qpic.cn",
+              "qlogo.cn",
+              "weixinbridge.com",
+              "wxs.qq.com",
+              "wechatapp.com"
             ]
           },
           {
             "rule_set": [
-              "geosite-cn",
               "geosite-private",
+              "geosite-cn",
+              "geosite-tencent",
+              "geosite-alibaba",
+              "geosite-bytedance",
+              "geosite-bilibili",
+              "geosite-netease",
+              "geosite-baidu",
+              "geosite-apple@cn",
+              "geosite-icloud@cn",
+              "geosite-microsoft@cn",
+              "geosite-google@cn",
+              "geosite-steam@cn",
               "geosite-category-games-cn",
               "geosite-category-game-platforms-download"
             ]
@@ -88,10 +177,57 @@
         "race": true
       },
       {
-        "query_type": [
-          "HTTPS"
+        "type": "logical",
+        "mode": "and",
+        "rules": [
+          {
+            "query_type": [
+              "A",
+              "AAAA"
+            ]
+          },
+          {
+            "rule_set": [
+              "geosite-geolocation-!cn"
+            ]
+          }
         ],
-        "action": "reject"
+        "action": "route",
+        "server": "fakeip"
+      },
+      {
+        "query_type": [
+          "A",
+          "AAAA"
+        ],
+        "action": "evaluate",
+        "server": "domestic-ali",
+        "tag": "probe-ali"
+      },
+      {
+        "query_type": [
+          "A",
+          "AAAA"
+        ],
+        "action": "evaluate",
+        "server": "domestic-dnspod",
+        "tag": "probe-dnspod"
+      },
+      {
+        "match_response": "probe-ali",
+        "rule_set": [
+          "geoip-cn"
+        ],
+        "action": "respond",
+        "race": true
+      },
+      {
+        "match_response": "probe-dnspod",
+        "rule_set": [
+          "geoip-cn"
+        ],
+        "action": "respond",
+        "race": true
       },
       {
         "query_type": [
@@ -155,6 +291,17 @@
         "tag": [
           "geosite-cn",
           "geosite-private",
+          "geosite-tencent",
+          "geosite-alibaba",
+          "geosite-bytedance",
+          "geosite-bilibili",
+          "geosite-netease",
+          "geosite-baidu",
+          "geosite-apple@cn",
+          "geosite-icloud@cn",
+          "geosite-microsoft@cn",
+          "geosite-google@cn",
+          "geosite-steam@cn",
           "geosite-category-games-cn",
           "geosite-category-game-platforms-download",
           "geosite-geolocation-!cn",
@@ -178,24 +325,95 @@
         "action": "hijack-dns"
       },
       {
-        "port": 443,
-        "network": "udp",
-        "action": "reject"
-      },
-      {
-        "rule_set": [
-          "geosite-spotify"
-        ],
-        "action": "route",
-        "outbound": "Proxy"
-      },
-      {
         "ip_is_private": true,
         "action": "route",
         "outbound": "direct"
       },
       {
-        "port": 22,
+        "port": 123,
+        "network": "udp",
+        "action": "route",
+        "outbound": "direct"
+      },
+      {
+        "protocol": "stun",
+        "action": "route",
+        "outbound": "direct"
+      },
+      {
+        "type": "logical",
+        "mode": "or",
+        "rules": [
+          {
+            "process_name": [
+              "WeChat.exe",
+              "Weixin.exe",
+              "WeChatAppEx.exe",
+              "WeChatPlayer.exe",
+              "WeChatOCR.exe",
+              "WeChat",
+              "Weixin",
+              "wechat",
+              "weixin",
+              "WXWork.exe",
+              "WXWorkWeb.exe",
+              "WeCom",
+              "企业微信",
+              "QQ.exe",
+              "QQNT.exe",
+              "TIM.exe",
+              "QQ",
+              "qq",
+              "linuxqq",
+              "DingTalk.exe",
+              "DingTalk",
+              "Feishu.exe",
+              "Feishu",
+              "Lark.exe",
+              "bilibili.exe",
+              "Bilibili",
+              "cloudmusic.exe",
+              "NeteaseMusic",
+              "QQMusic.exe",
+              "QQMusic",
+              "baidunetdisk.exe",
+              "baidunetdiskhost.exe",
+              "BaiduNetdisk",
+              "aDrive.exe",
+              "Thunder.exe",
+              "DownloadSDKServer.exe"
+            ]
+          },
+          {
+            "package_name": [
+              "com.tencent.mm",
+              "com.tencent.wework",
+              "com.tencent.mobileqq",
+              "com.tencent.tim",
+              "com.alibaba.android.rimet",
+              "com.ss.android.lark",
+              "tv.danmaku.bili",
+              "com.netease.cloudmusic",
+              "com.tencent.qqmusic",
+              "com.baidu.netdisk",
+              "com.alicloud.databox",
+              "com.xunlei.downloadprovider",
+              "com.taobao.taobao",
+              "com.eg.android.AlipayGphone",
+              "com.ss.android.ugc.aweme",
+              "com.xingin.xhs",
+              "com.jd.app.main",
+              "com.sankuai.meituan"
+            ]
+          }
+        ],
+        "action": "route",
+        "outbound": "CN"
+      },
+      {
+        "rule_set": [
+          "geosite-spotify"
+        ],
         "action": "route",
         "outbound": "Proxy"
       },
@@ -228,8 +446,26 @@
       },
       {
         "domain_suffix": [
+          "push.apple.com"
+        ],
+        "action": "route",
+        "outbound": "direct"
+      },
+      {
+        "domain_suffix": [
           "steamcontent.com",
-          "steamserver.net"
+          "steamserver.net",
+          "weixin.qq.com",
+          "wx.qq.com",
+          "wechat.com",
+          "servicewechat.com",
+          "wechatpay.cn",
+          "tenpay.com",
+          "qpic.cn",
+          "qlogo.cn",
+          "weixinbridge.com",
+          "wxs.qq.com",
+          "wechatapp.com"
         ],
         "action": "route",
         "outbound": "CN"
@@ -237,31 +473,23 @@
       {
         "rule_set": [
           "geosite-category-game-platforms-download",
-          "geosite-category-games-cn"
-        ],
-        "action": "route",
-        "outbound": "CN"
-      },
-      {
-        "rule_set": [
+          "geosite-category-games-cn",
+          "geosite-steam@cn",
+          "geosite-tencent",
+          "geosite-alibaba",
+          "geosite-bytedance",
+          "geosite-bilibili",
+          "geosite-netease",
+          "geosite-baidu",
+          "geosite-apple@cn",
+          "geosite-icloud@cn",
+          "geosite-microsoft@cn",
+          "geosite-google@cn",
+          "geosite-private",
           "geosite-cn"
         ],
         "action": "route",
         "outbound": "CN"
-      },
-      {
-        "domain_suffix": [
-          "push.apple.com"
-        ],
-        "action": "route",
-        "outbound": "direct"
-      },
-      {
-        "rule_set": [
-            "geosite-geolocation-!cn"
-        ],
-        "action": "route",
-        "outbound": "Others"
       },
       {
         "rule_set": [
@@ -269,6 +497,23 @@
         ],
         "action": "route",
         "outbound": "CN"
+      },
+      {
+        "port": 443,
+        "network": "udp",
+        "action": "reject"
+      },
+      {
+        "port": 22,
+        "action": "route",
+        "outbound": "Proxy"
+      },
+      {
+        "rule_set": [
+          "geosite-geolocation-!cn"
+        ],
+        "action": "route",
+        "outbound": "Others"
       }
     ],
     "final": "Proxy",
