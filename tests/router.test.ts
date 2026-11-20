@@ -125,4 +125,26 @@ describe('router', () => {
     const node = body.outbounds.find((o: any) => o.type === 'trojan');
     expect(node.tag).toBe('p-HK-IEPL-0.2x');
   });
+
+  it('forwards profile.group_defaults when assembling selector outbounds', async () => {
+    const cfg = normalizeConfig({
+      profiles: {
+        dingdong: {
+          token: 'tok-dd',
+          group_defaults: { Attribution: 'direct' },
+          custom_nodes: [
+            { node: 'vless://u1@1.1.1.1:443#chest', groups: ['Attribution', 'Proxy'] },
+            { node: 'vless://u2@2.2.2.2:443#wren', groups: ['Attribution', 'Proxy'] },
+          ],
+        },
+      },
+    });
+
+    const res = await handleRequest(new Request('https://aptor.test/tok-dd'), cfg);
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as any;
+    const attribution = body.outbounds.find((o: any) => o.tag === 'Attribution');
+    expect(attribution.default).toBe('direct');
+    expect(attribution.outbounds).toEqual(['chest', 'wren', 'direct']);
+  });
 });

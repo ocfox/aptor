@@ -12,6 +12,7 @@ export interface AssembleOptions {
   rule_set?: Record<string, any>[];
   ruleSet?: Record<string, any>[];
   defaultOutbound?: string;
+  groupDefaults?: Record<string, string>;
   urltest?: boolean | UrltestConfig;
 }
 
@@ -120,6 +121,7 @@ export function assemble({
   rule_set,
   ruleSet,
   defaultOutbound,
+  groupDefaults,
   urltest,
 }: AssembleOptions): Record<string, any> {
   const config = structuredClone(template);
@@ -217,15 +219,28 @@ export function assemble({
     g => !STANDARD_SELECTOR_TAGS.has(g) && g !== urltestTag
   );
 
+  const resolveGroupDefault = (
+    groupTag: string,
+    outbounds: string[],
+    fallback?: string
+  ): string | undefined => {
+    const override = groupDefaults?.[groupTag];
+    if (override && outbounds.includes(override)) {
+      return override;
+    }
+    return fallback;
+  };
+
   const customSelectors: Record<string, any>[] = [];
   for (const g of customGroupNames) {
     const tags = groupTags[g];
     if (!tags || tags.length === 0) continue;
+    const outbounds = Array.from(new Set([...tags, 'direct']));
     customSelectors.push({
       type: 'selector',
       tag: g,
-      outbounds: Array.from(new Set([...tags, 'direct'])),
-      default: tags[0],
+      outbounds,
+      default: resolveGroupDefault(g, outbounds, tags[0]),
     });
   }
 
@@ -270,7 +285,7 @@ export function assemble({
   const defNode =
     defaultOutbound && proxyOutbounds.includes(defaultOutbound)
       ? defaultOutbound
-      : proxyOutbounds[0] || 'direct';
+      : resolveGroupDefault('Proxy', proxyOutbounds, proxyOutbounds[0] || 'direct')!;
 
   // Resolve AI tags & default
   let aiOutbounds: string[];
@@ -284,19 +299,24 @@ export function assemble({
     aiSet.add('Proxy');
     aiSet.add('direct');
     aiOutbounds = Array.from(aiSet);
-    aiDef = defaultOutbound;
+    aiDef = resolveGroupDefault('AI', aiOutbounds, defaultOutbound)!;
   } else if (aiTags && aiTags.length > 0) {
     aiOutbounds = Array.from(new Set([...aiTags, 'Proxy', 'direct']));
-    aiDef = aiTags[0];
+    aiDef = resolveGroupDefault('AI', aiOutbounds, aiTags[0])!;
   } else {
     aiOutbounds = Array.from(new Set([defNode, 'Proxy', 'direct']));
-    aiDef = defNode;
+    aiDef = resolveGroupDefault('AI', aiOutbounds, defNode)!;
   }
 
   const directOut: Record<string, any> = { type: 'direct', tag: 'direct' };
   if (isTproxy) {
     directOut.routing_mark = 255;
   }
+
+  const othersOutbounds = ['Proxy', 'direct'];
+  const othersDefault = resolveGroupDefault('Others', othersOutbounds);
+  const cnOutbounds = ['direct', 'Proxy'];
+  const cnDefault = resolveGroupDefault('CN', cnOutbounds);
 
   config.outbounds = [
     {
@@ -316,12 +336,14 @@ export function assemble({
     {
       type: 'selector',
       tag: 'Others',
-      outbounds: ['Proxy', 'direct'],
+      outbounds: othersOutbounds,
+      ...(othersDefault ? { default: othersDefault } : {}),
     },
     {
       type: 'selector',
       tag: 'CN',
-      outbounds: ['direct', 'Proxy'],
+      outbounds: cnOutbounds,
+      ...(cnDefault ? { default: cnDefault } : {}),
     },
     directOut,
     {

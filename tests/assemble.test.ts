@@ -188,4 +188,28 @@ describe('assemble', () => {
     expect(probeIdx).toBeGreaterThan(-1);
     expect(fallbackFakeipIdx).toBeGreaterThan(probeIdx);
   });
+
+  it('applies group_defaults to custom and standard selectors while ignoring invalid targets', () => {
+    const cfg = assemble({
+      customNodes: [
+        { node: 'vless://u1@1.1.1.1:443#chest', groups: ['Attribution', 'AI', 'Proxy'] },
+        { node: 'vless://u2@2.2.2.2:443#wren', groups: ['Attribution', 'AI', 'Proxy'] },
+      ],
+      groupDefaults: {
+        Attribution: 'direct',
+        Others: 'direct',
+        MissingTarget: 'nonexistent',
+        AI: 'nonexistent',
+      },
+    });
+
+    const attribution = cfg.outbounds.find((o: any) => o.tag === 'Attribution');
+    const others = cfg.outbounds.find((o: any) => o.tag === 'Others');
+    const ai = cfg.outbounds.find((o: any) => o.tag === 'AI');
+
+    expect(attribution.default).toBe('direct');
+    expect(attribution.outbounds).toEqual(['chest', 'wren', 'direct']);
+    expect(others.default).toBe('direct');
+    expect(ai.default).toBe('chest');
+  });
 });

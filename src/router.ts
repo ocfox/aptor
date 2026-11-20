@@ -234,6 +234,7 @@ export async function handleRequest(
       rules: profile.rules,
       rule_set: profile.rule_set || profile.rule_sets,
       defaultOutbound: profile.default_outbound,
+      groupDefaults: profile.group_defaults,
       urltest: profile.urltest,
     });
 

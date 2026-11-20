@@ -53,6 +53,7 @@ export interface Profile {
   template?: Record<string, any>;
   inbound_mode?: 'tun' | 'tproxy' | string;
   default_outbound?: string;
+  group_defaults?: Record<string, string>;
   rename?: boolean;
   urltest?: boolean | UrltestConfig;
   relay?: RelayConfig;

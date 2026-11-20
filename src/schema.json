@@ -55,6 +55,13 @@
             "type": "string",
             "description": "Default outbound tag selected in Proxy (and AI if custom group) selector"
           },
+          "group_defaults": {
+            "type": "object",
+            "description": "Per-selector default outbound overrides keyed by selector group tag",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
           "rename": {
             "type": "boolean",
             "default": true,
@@ -179,7 +186,11 @@
                       },
                       "description": "Groups this custom node joins"
                     }
-                  }
+                  },
+                  "anyOf": [
+                    { "required": ["node"] },
+                    { "required": ["uri"] }
+                  ]
                 },
                 {
                   "type": "object",
@@ -190,9 +201,22 @@
                     },
                     "tag": {
                       "type": "string"
+                    },
+                    "groups": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "Groups this custom node joins"
                     }
                   },
-                  "required": ["type", "tag"]
+                  "required": ["type", "tag"],
+                  "not": {
+                    "anyOf": [
+                      { "required": ["node"] },
+                      { "required": ["uri"] }
+                    ]
+                  }
                 }
               ]
             }
