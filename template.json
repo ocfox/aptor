@@ -187,6 +187,61 @@
             ]
           },
           {
+            "type": "logical",
+            "mode": "or",
+            "rules": [
+              {
+                "domain_regex": [
+                  "^tracker[0-9]*\\."
+                ]
+              },
+              {
+                "domain_suffix": [
+                  "router.bittorrent.com",
+                  "dht.transmissionbt.com",
+                  "router.utorrent.com",
+                  "dht.libtorrent.org",
+                  "dht.aelitis.com",
+                  "opentrackr.org",
+                  "openbittorrent.com",
+                  "opentracker.io",
+                  "opentracker.i2p.rocks",
+                  "torrent.eu.org",
+                  "open.stealth.si",
+                  "exodus.desync.com",
+                  "rarbg.com",
+                  "dler.org",
+                  "abcvg.info",
+                  "bangumi.moe",
+                  "acg.rip",
+                  "torrents.artixlinux.org",
+                  "bt1.archive.org",
+                  "bt2.archive.org",
+                  "arenabg.com",
+                  "explodie.org",
+                  "tamersunion.org",
+                  "gbitt.info",
+                  "acgnxtracker.com",
+                  "daydream.dmhy.best"
+                ]
+              }
+            ]
+          }
+        ],
+        "action": "route",
+        "server": "remote"
+      },
+      {
+        "type": "logical",
+        "mode": "and",
+        "rules": [
+          {
+            "query_type": [
+              "A",
+              "AAAA"
+            ]
+          },
+          {
             "rule_set": [
               "geosite-geolocation-!cn"
             ]
