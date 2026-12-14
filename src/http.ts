@@ -2,6 +2,7 @@ import { RelayConfig } from './types';
 
 export interface FetchFallbackOptions {
   timeoutMs?: number;
+  relayTimeoutMs?: number;
   directCacheTtl?: number;
   userAgent?: string;
 }
@@ -12,6 +13,7 @@ export interface FetchFallbackResult {
 }
 
 const DEFAULT_TIMEOUT_MS = 8000;
+const DEFAULT_RELAY_TIMEOUT_MS = 15000;
 
 /**
  * Redacts path tokens and query parameters from a URL for safe error messages.
@@ -78,6 +80,7 @@ export async function fetchWithRelayFallback(
   options: FetchFallbackOptions = {}
 ): Promise<FetchFallbackResult> {
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+  const relayTimeoutMs = options.relayTimeoutMs ?? options.timeoutMs ?? DEFAULT_RELAY_TIMEOUT_MS;
   const userAgent = options.userAgent ?? 'sing-box';
   const safeHost = sanitizeUrl(targetUrl);
 
@@ -118,7 +121,7 @@ export async function fetchWithRelayFallback(
       headers['Authorization'] = `Bearer ${relay.token}`;
     }
 
-    const relayRes = await performFetch(relayReqUrl, headers, timeoutMs);
+    const relayRes = await performFetch(relayReqUrl, headers, relayTimeoutMs);
     if (!relayRes.ok) {
       await relayRes.body?.cancel().catch(() => {});
       throw new Error(`HTTP ${relayRes.status} ${relayRes.statusText}`.trim());

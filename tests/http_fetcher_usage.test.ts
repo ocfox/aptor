@@ -42,6 +42,23 @@ describe('http / fetcher / usage', () => {
     expect(calls[1].init.headers['Authorization']).toBe('Bearer rtok');
   });
 
+  it('uses separate default timeouts for direct (8s) and relay (15s) requests', async () => {
+    const timeoutSpy = vi.spyOn(AbortSignal, 'timeout');
+    let count = 0;
+    vi.stubGlobal('fetch', async () => {
+      count++;
+      if (count === 1) {
+        return new Response('Forbidden', { status: 403, statusText: 'Forbidden' });
+      }
+      return new Response('trojan://pw@1.2.3.4:443#HK01', { status: 200 });
+    });
+
+    await fetchWithRelayFallback('https://sub.test/sub', { url: 'https://relay.test', token: 'rtok' });
+
+    expect(timeoutSpy).toHaveBeenNthCalledWith(1, 8000);
+    expect(timeoutSpy).toHaveBeenNthCalledWith(2, 15000);
+  });
+
   it('logs partial subscription failures while preserving valid nodes and userinfo headers', async () => {
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
     vi.stubGlobal('fetch', async (url: string) => {
